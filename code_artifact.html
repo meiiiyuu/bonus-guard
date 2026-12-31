@@ -1,0 +1,1283 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>自己的獎金自己救</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- SheetJS (匯出真正的 .xlsx Excel 檔案) -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <!-- Google Font: Inter & Noto Sans TC -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans TC', sans-serif;
+            background-color: #f8fafc;
+        }
+        /* 隱藏 number input 預設上下箭頭，讓畫面更乾淨 */
+        input[type="number"]::-webkit-inner-spin-button,
+        input[type="number"]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type="number"] {
+            -moz-appearance: textfield;
+        }
+    </style>
+</head>
+<body class="text-slate-800 min-h-screen flex flex-col">
+
+    <!-- 頂部導覽列 -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-0 sm:h-16 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-purple-600 text-white flex items-center justify-center shadow-sm shrink-0">
+                    <i class="fa-solid fa-shield-halved"></i>
+                </div>
+                <div class="truncate">
+                    <h1 class="text-lg font-bold text-slate-900 tracking-tight truncate">自己的獎金自己救</h1>
+                    <p class="text-[11px] text-slate-500 hidden sm:block">個人業績分配・防超額上限・連續三個月超額獎金追蹤</p>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <button type="button" id="btnLoadExample"
+                    class="px-3 py-1.5 rounded-xl text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 transition cursor-pointer flex items-center gap-1.5">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i>
+                    <span>帶入範例</span>
+                </button>
+                <button type="button" id="btnReset"
+                    class="px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition cursor-pointer flex items-center gap-1.5">
+                    <i class="fa-solid fa-rotate-left"></i>
+                    <span>清空重填</span>
+                </button>
+                <!-- Google 登入 / 登出按鈕（可選） -->
+                <button type="button" id="btnGoogleAuth"
+                    class="px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 shadow-sm transition cursor-pointer flex items-center gap-1.5">
+                    <i id="googleAuthIcon" class="fa-brands fa-google text-rose-500"></i>
+                    <span id="googleAuthText">Google 登入</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主內容區 -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+            <!-- 左側：基本資料與案件明細輸入區 -->
+            <div class="lg:col-span-7 space-y-6">
+
+                <!-- 基本資料卡片 -->
+                <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div class="px-5 py-3.5 border-b border-slate-100 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2">
+                        <h2 class="text-base font-semibold text-slate-800 flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-indigo-500 inline-block"></span>
+                            基本資料與目標設定
+                        </h2>
+                        <span id="targetHintBadge" class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100 tabular-nums">
+                            總目標（未稅）：2,400,000（簽約 1,200,000＋結案 1,200,000）
+                        </span>
+                    </div>
+                    <div class="p-5 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                        <div>
+                            <label for="calcMonth" class="block text-xs font-semibold text-slate-600 mb-1.5">計算月份</label>
+                            <input type="month" id="calcMonth"
+                                class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition">
+                        </div>
+                        <div>
+                            <label for="empName" class="block text-xs font-semibold text-slate-600 mb-1.5">姓名</label>
+                            <input type="text" id="empName" placeholder="例 : 江俊傑"
+                                class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition">
+                        </div>
+                        <div>
+                            <label for="empRole" class="block text-xs font-semibold text-slate-600 mb-1.5">職位（認列比例）</label>
+                            <select id="empRole"
+                                class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition">
+                                <option value="業務">業務（35%）</option>
+                                <option value="設計師">設計師（65%）</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="empLevel" class="block text-xs font-semibold text-slate-600 mb-1.5">設計師職等</label>
+                            <select id="empLevel"
+                                class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition">
+                                <option value="B">B</option>
+                                <option value="C">C</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="empBaseSalary" class="block text-xs font-semibold text-slate-600 mb-1.5">底薪金額（元）</label>
+                            <input type="number" id="empBaseSalary" min="0" step="1" placeholder="例 : 45000"
+                                class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm tabular-nums outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition">
+                        </div>
+                        <div>
+                            <label for="empMaxBonus" class="block text-xs font-semibold text-slate-600 mb-1.5">業績獎金上限（元）</label>
+                            <input type="number" id="empMaxBonus" min="0" step="1" placeholder="例 : 10000"
+                                class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm tabular-nums outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition">
+                        </div>
+                        <div class="sm:col-span-2 md:col-span-3 pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                            <div class="flex items-center gap-3">
+                                <label for="missedPunch" class="text-xs font-semibold text-slate-600">本月忘刷次數：</label>
+                                <input type="number" id="missedPunch" min="0" step="1" value="0"
+                                    class="w-20 px-3 py-1.5 rounded-xl border border-slate-300 text-sm text-center tabular-nums outline-none focus:ring-2 focus:ring-indigo-500 transition">
+                                <span class="text-xs text-slate-500">超過 5 次扣 5%（6 次以上出勤% 為 20%）</span>
+                            </div>
+                            <span id="attBadge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 tabular-nums">
+                                出勤%：25%
+                            </span>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 簽約案件明細 -->
+                <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div class="px-5 py-3.5 border-b border-slate-100 bg-orange-50/60 flex items-center justify-between gap-2">
+                        <h2 class="text-base font-semibold text-slate-800 flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-orange-500 inline-block"></span>
+                            簽約
+                        </h2>
+                        <span class="text-xs font-semibold text-orange-700 tabular-nums">
+                            未稅小計：<span id="signSubtotalUntaxed">$0</span>
+                        </span>
+                    </div>
+                    <div class="p-4 space-y-3">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse min-w-[420px]">
+                                <thead>
+                                    <tr class="text-[11px] font-semibold text-slate-500 border-b border-slate-200">
+                                        <th class="pb-2 pr-2 w-40">案件編號</th>
+                                        <th class="pb-2 pr-2">金額（含稅）</th>
+                                        <th class="pb-2 pr-2 text-right w-32">未稅金額（÷1.05）</th>
+                                        <th class="pb-2 w-10 text-center"></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tbodySign" class="divide-y divide-slate-100"></tbody>
+                            </table>
+                        </div>
+                        <button type="button" id="btnAddSign"
+                            class="w-full py-2 rounded-xl border border-dashed border-orange-300 text-orange-700 hover:bg-orange-50 text-xs font-semibold transition cursor-pointer flex items-center justify-center gap-1.5">
+                            <i class="fa-solid fa-plus"></i>
+                            新增簽約案件
+                        </button>
+                    </div>
+                </section>
+
+                <!-- 追加減案件明細（可同案多筆金額，無歸屬下拉） -->
+                <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div class="px-5 py-3.5 border-b border-slate-100 bg-amber-50/60 flex items-center justify-between gap-2">
+                        <h2 class="text-base font-semibold text-slate-800 flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rotate-45 bg-amber-500 inline-block"></span>
+                            追加減（可同案新增多筆金額）
+                        </h2>
+                        <span class="text-xs font-semibold text-amber-700 tabular-nums">
+                            未稅小計：<span id="adjSubtotalUntaxed">$0</span>
+                        </span>
+                    </div>
+                    <div class="p-4 space-y-3">
+                        <div id="adjGroupsContainer" class="space-y-3"></div>
+                        <button type="button" id="btnAddAdjGroup"
+                            class="w-full py-2 rounded-xl border border-dashed border-amber-300 text-amber-700 hover:bg-amber-50 text-xs font-semibold transition cursor-pointer flex items-center justify-center gap-1.5">
+                            <i class="fa-solid fa-plus"></i>
+                            新增追加減案件
+                        </button>
+                    </div>
+                </section>
+
+                <!-- 結案案件明細 -->
+                <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div class="px-5 py-3.5 border-b border-slate-100 bg-sky-50/60 flex items-center justify-between gap-2">
+                        <h2 class="text-base font-semibold text-slate-800 flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-sm bg-sky-500 inline-block"></span>
+                            結案
+                        </h2>
+                        <span class="text-xs font-semibold text-sky-700 tabular-nums">
+                            未稅小計：<span id="closeSubtotalUntaxed">$0</span>
+                        </span>
+                    </div>
+                    <div class="p-4 space-y-3">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse min-w-[420px]">
+                                <thead>
+                                    <tr class="text-[11px] font-semibold text-slate-500 border-b border-slate-200">
+                                        <th class="pb-2 pr-2 w-40">案件編號</th>
+                                        <th class="pb-2 pr-2">金額（含稅）</th>
+                                        <th class="pb-2 pr-2 text-right w-32">未稅金額（÷1.05）</th>
+                                        <th class="pb-2 w-10 text-center"></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tbodyClose" class="divide-y divide-slate-100"></tbody>
+                            </table>
+                        </div>
+                        <button type="button" id="btnAddClose"
+                            class="w-full py-2 rounded-xl border border-dashed border-sky-300 text-sky-700 hover:bg-sky-50 text-xs font-semibold transition cursor-pointer flex items-center justify-center gap-1.5">
+                            <i class="fa-solid fa-plus"></i>
+                            新增結案案件
+                        </button>
+                    </div>
+                </section>
+
+            </div>
+
+            <!-- 右側：即時儀表板 -->
+            <div class="lg:col-span-5 space-y-5 lg:sticky lg:top-20">
+
+                <!-- 總領金額深色主卡片 -->
+                <div class="bg-slate-900 text-white rounded-2xl p-6 shadow-lg">
+                    <div class="flex items-start justify-between gap-2 mb-4">
+                        <div>
+                            <p class="text-xs font-medium text-slate-400">本月實領獎金（依核發規則）</p>
+                            <p class="text-4xl font-bold tracking-tight tabular-nums mt-1" id="displayFinalBonus">$0</p>
+                        </div>
+                        <div class="flex flex-col items-end gap-1.5">
+                            <span id="fullBonusBadge" class="hidden inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+                                <i class="fa-solid fa-bolt mr-1"></i>超過80%領滿額
+                            </span>
+                            <span id="capBadge" class="hidden inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/20 text-amber-300 border border-amber-400/30">
+                                <i class="fa-solid fa-triangle-exclamation mr-1"></i>已達上限
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="space-y-2 text-sm border-t border-white/10 pt-3">
+                        <div class="flex items-center justify-between text-slate-300">
+                            <span>實際達標%數</span>
+                            <span class="font-semibold tabular-nums text-white" id="displayActualTotalPct">0.00%</span>
+                        </div>
+                        <div class="flex items-center justify-between text-slate-300">
+                            <span>底薪金額</span>
+                            <span class="font-semibold tabular-nums" id="displayBaseSalary">$0</span>
+                        </div>
+                        <div class="flex items-center justify-between pt-2 border-t border-white/10">
+                            <span class="text-sm font-semibold text-emerald-300">本月預計總實領（底薪＋獎金）</span>
+                            <span class="text-2xl font-bold text-emerald-300 tabular-nums" id="displayGrandTotal">$0</span>
+                        </div>
+                    </div>
+
+                    <!-- 儲存本月紀錄按鈕 -->
+                    <button type="button" id="btnSaveMonth"
+                        class="mt-4 w-full py-2.5 px-4 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-sm font-semibold transition flex items-center justify-center gap-2 shadow-lg shadow-indigo-900/30 cursor-pointer">
+                        <i class="fa-solid fa-cloud-arrow-up"></i>
+                        <span id="btnSaveMonthText">儲存本月紀錄（可登入 Google 同步）</span>
+                    </button>
+
+                    <!-- 視覺化堆疊進度條 -->
+                    <div class="mt-5 space-y-1.5">
+                        <div class="flex justify-between text-[11px] text-slate-400 tabular-nums">
+                            <span>出勤（25%）＋業績（75%）進度</span>
+                            <span id="barPctLabel">0.00% / 100%</span>
+                        </div>
+                        <div class="w-full h-3 bg-slate-800 rounded-full overflow-hidden flex">
+                            <div id="barAtt" class="bg-emerald-400 h-full transition-all duration-300" style="width: 0%"></div>
+                            <div id="barPerf" class="bg-indigo-400 h-full transition-all duration-300" style="width: 0%"></div>
+                        </div>
+                        <div class="flex items-center justify-between text-[10px] text-slate-400 pt-0.5">
+                            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span>出勤 <span id="barAttText" class="tabular-nums">0%</span></span>
+                            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-indigo-400 inline-block"></span>業績 <span id="barPerfText" class="tabular-nums">0%</span></span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 距離上限剩餘可認列空間 -->
+                <div id="remainBox" class="rounded-2xl border p-4 bg-emerald-50 border-emerald-200 text-emerald-900 transition-colors">
+                    <div class="flex items-start gap-3">
+                        <div id="remainIconWrap" class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5">
+                            <i id="remainIcon" class="fa-solid fa-gauge-high"></i>
+                        </div>
+                        <div class="min-w-0">
+                            <h3 id="remainTitle" class="text-sm font-bold">距離業績上限剩餘空間</h3>
+                            <p id="remainDetail" class="text-xs mt-1 leading-relaxed tabular-nums">尚可認列 $0</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 超額獎金資格檢核與連續三個月追蹤卡片 -->
+                <div id="overQuotaBox" class="rounded-2xl border p-4 transition-colors bg-slate-50 border-slate-200 text-slate-700">
+                    <div class="flex items-start space-x-3">
+                        <div id="overQuotaIconWrap" class="w-9 h-9 rounded-xl bg-slate-200 text-slate-500 flex items-center justify-center shrink-0 mt-0.5">
+                            <i id="overQuotaIcon" class="fa-solid fa-award"></i>
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <h3 id="overQuotaTitle" class="text-sm font-bold">超額獎金資格檢核</h3>
+                            <p id="overQuotaDetail" class="text-xs mt-1 leading-relaxed tabular-nums">
+                                條件：獎金總%超過 100%，且簽約（含追加減）與結案皆達該職等目標。
+                            </p>
+                            <!-- 連續 3 個月追蹤與自動推算（固定 2%） -->
+                            <div class="mt-3 pt-2.5 border-t border-current/15 space-y-2">
+                                <div id="streakStatusText" class="text-xs font-semibold tabular-nums">
+                                    連續超額進度：尚無已儲存紀錄（距離連續 3 個月還差 3 個月）
+                                </div>
+                                <div id="autoOverQuotaCalc" class="text-xs bg-white/70 border border-current/15 rounded-lg px-2.5 py-2 space-y-1 tabular-nums">
+                                    <div class="flex justify-between items-center">
+                                        <span class="opacity-80">超出總目標業績 % 數（自動推算）：</span>
+                                        <span id="autoOverPct" class="font-bold">+0.00%</span>
+                                    </div>
+                                    <div class="flex justify-between items-center">
+                                        <span class="opacity-80">若達標後當月可領超額（超額金額 × 2%）：</span>
+                                        <span id="autoOverBonus" class="font-bold text-purple-700">$0</span>
+                                    </div>
+                                </div>
+                                <div id="overQuotaEstBonus" class="text-xs font-bold tabular-nums hidden">
+                                    預估超額獎金：$0
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 細項數據摘要卡片 -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-3">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                        <h3 class="text-sm font-bold text-slate-800">計算明細摘要</h3>
+                        <span id="summaryCaseCount" class="text-[11px] font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">共 0 筆案件</span>
+                    </div>
+                    <div class="space-y-2 text-xs">
+                        <div class="flex justify-between">
+                            <span class="text-slate-500">簽約認列業績（未稅 × <span class="roleRatioText">35%</span>）</span>
+                            <span id="sumSignRec" class="font-semibold text-slate-800 tabular-nums">$0</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-500">追加減認列業績（未稅 × <span class="roleRatioText">35%</span>）</span>
+                            <span id="sumAdjRec" class="font-semibold text-slate-800 tabular-nums">$0</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-500">結案認列業績（未稅 × <span class="roleRatioText">35%</span>）</span>
+                            <span id="sumCloseRec" class="font-semibold text-slate-800 tabular-nums">$0</span>
+                        </div>
+                        <div class="flex justify-between pt-2 border-t border-slate-100 font-bold text-sm">
+                            <span class="text-slate-800">總認列業績</span>
+                            <span id="sumTotalRec" class="text-indigo-700 tabular-nums">$0</span>
+                        </div>
+                        <div class="flex justify-between text-slate-500">
+                            <span>出勤獎金（<span id="sumAttPct">25%</span>）</span>
+                            <span id="sumAttBonus" class="font-medium text-slate-700 tabular-nums">$0</span>
+                        </div>
+                        <div class="flex justify-between text-slate-500">
+                            <span>業績獎金（<span id="sumPerfPct">0.00%</span>）</span>
+                            <span id="sumPerfBonus" class="font-medium text-slate-700 tabular-nums">$0</span>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- 個人歷史月份紀錄區塊（改為匯出 Excel .xlsx） -->
+        <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-slate-100 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-base font-semibold text-slate-800 flex items-center">
+                        <i class="fa-solid fa-clock-rotate-left text-indigo-500 mr-2"></i>
+                        我的每月儲存紀錄（自動追蹤連續三個月超額）
+                    </h2>
+                    <p class="text-xs text-slate-500 mt-0.5">免登入即可試算與匯出 Excel；登入 Google 帳號可將紀錄雲端保存並跨裝置同步。</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" id="btnExportExcel"
+                        class="px-3 py-1.5 rounded-xl text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition cursor-pointer flex items-center gap-1.5 shadow-sm">
+                        <i class="fa-solid fa-file-excel text-emerald-600"></i>
+                        <span>匯出 Excel (.xlsx)</span>
+                    </button>
+                    <span id="userIdBadge" class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-200">
+                        <i class="fa-solid fa-user-shield mr-1.5 text-emerald-500"></i>
+                        <span id="userIdText">未登入（免登入模式）</span>
+                    </span>
+                </div>
+            </div>
+            <div class="p-5">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse min-w-[680px]">
+                        <thead>
+                            <tr class="text-xs font-semibold text-slate-500 border-b border-slate-200">
+                                <th class="pb-2.5 pl-2">月份</th>
+                                <th class="pb-2.5">姓名 / 職位 / 職等</th>
+                                <th class="pb-2.5 text-right">簽約認列</th>
+                                <th class="pb-2.5 text-right">結案認列</th>
+                                <th class="pb-2.5 text-right">總認列業績</th>
+                                <th class="pb-2.5 text-right">實際達標%</th>
+                                <th class="pb-2.5 text-right">實領獎金</th>
+                                <th class="pb-2.5 text-center">超額資格</th>
+                                <th class="pb-2.5 text-center">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="historyTbody" class="divide-y divide-slate-100 text-sm">
+                            <tr>
+                                <td colspan="9" class="py-6 text-center text-xs text-slate-400">尚未登入或尚無已儲存紀錄。您可直接試算並點擊右上角「匯出 Excel (.xlsx)」，或登入 Google 帳號啟用雲端儲存。</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- 透明資料隱私說明 -->
+        <section class="bg-slate-100/80 border border-slate-200 rounded-2xl p-4 text-xs text-slate-600 leading-relaxed">
+            <div class="flex items-start gap-2.5">
+                <i class="fa-solid fa-lock text-slate-400 mt-0.5 shrink-0"></i>
+                <div>
+                    <span class="font-semibold text-slate-700">資料隱私說明：</span>
+                    本工具採 Google 帳號驗證與獨立路徑隔離儲存，其他使用者無法檢視您的薪資與業績紀錄。雲端資料僅供您跨裝置同步與連續月份超額試算使用；開發者後台雖保留系統維運權限，但不會主動查閱或外流個人財務資訊。未登入狀態下仍可直接使用全部試算與匯出 Excel 功能（不寫入雲端）。
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- 頁尾 -->
+    <footer class="bg-white border-t border-slate-200 py-4 mt-8">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center text-xs text-slate-400 space-y-1">
+            <p>自己的獎金自己救・即時試算工具（金額皆以未稅 ÷1.05 四捨五入估算，實際核發請以公司最終核算為準）</p>
+            <p class="text-slate-500 font-medium">Yu-Hsiang Hung®2027</p>
+        </div>
+    </footer>
+
+    <!-- Toast 提示訊息 -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-semibold shadow-lg transition-all duration-300 opacity-0 translate-y-3 pointer-events-none"></div>
+
+    <!-- 核心邏輯腳本 -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import {
+            getAuth,
+            GoogleAuthProvider,
+            signInWithPopup,
+            signOut,
+            onAuthStateChanged
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import {
+            getFirestore,
+            doc,
+            setDoc,
+            deleteDoc,
+            onSnapshot,
+            collection
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        (function () {
+            const TAX_RATE = 1.05;
+            const OVER_QUOTA_RATE = 2; // 固定以超出達標金額 × 2% 自動計算
+            const LEVEL_TARGETS = {
+                B: { sign: 1200000, close: 1200000, total: 2400000 },
+                C: { sign: 800000, close: 800000, total: 1600000 }
+            };
+
+            // 狀態：簽約、結案、追加減群組
+            let signRows = [];
+            let closeRows = [];
+            let adjGroups = [];
+            let uidCounter = 1;
+            const nextUid = () => uidCounter++;
+
+            // 個人雲端紀錄狀態
+            let db = null;
+            let auth = null;
+            let currentUser = null;
+            let unsubscribeSnapshot = null;
+            let savedRecords = [];
+            let latestCalc = null;
+            const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+            // DOM 元素參考
+            const el = {
+                calcMonth: document.getElementById('calcMonth'),
+                empName: document.getElementById('empName'),
+                empRole: document.getElementById('empRole'),
+                empLevel: document.getElementById('empLevel'),
+                empBaseSalary: document.getElementById('empBaseSalary'),
+                empMaxBonus: document.getElementById('empMaxBonus'),
+                missedPunch: document.getElementById('missedPunch'),
+                targetHintBadge: document.getElementById('targetHintBadge'),
+                attBadge: document.getElementById('attBadge'),
+
+                tbodySign: document.getElementById('tbodySign'),
+                tbodyClose: document.getElementById('tbodyClose'),
+                adjGroupsContainer: document.getElementById('adjGroupsContainer'),
+                btnAddSign: document.getElementById('btnAddSign'),
+                btnAddClose: document.getElementById('btnAddClose'),
+                btnAddAdjGroup: document.getElementById('btnAddAdjGroup'),
+
+                signSubtotalUntaxed: document.getElementById('signSubtotalUntaxed'),
+                adjSubtotalUntaxed: document.getElementById('adjSubtotalUntaxed'),
+                closeSubtotalUntaxed: document.getElementById('closeSubtotalUntaxed'),
+
+                displayFinalBonus: document.getElementById('displayFinalBonus'),
+                displayActualTotalPct: document.getElementById('displayActualTotalPct'),
+                displayBaseSalary: document.getElementById('displayBaseSalary'),
+                displayGrandTotal: document.getElementById('displayGrandTotal'),
+                btnSaveMonth: document.getElementById('btnSaveMonth'),
+                btnSaveMonthText: document.getElementById('btnSaveMonthText'),
+                fullBonusBadge: document.getElementById('fullBonusBadge'),
+                capBadge: document.getElementById('capBadge'),
+
+                barPctLabel: document.getElementById('barPctLabel'),
+                barAtt: document.getElementById('barAtt'),
+                barPerf: document.getElementById('barPerf'),
+                barAttText: document.getElementById('barAttText'),
+                barPerfText: document.getElementById('barPerfText'),
+
+                remainBox: document.getElementById('remainBox'),
+                remainIconWrap: document.getElementById('remainIconWrap'),
+                remainIcon: document.getElementById('remainIcon'),
+                remainTitle: document.getElementById('remainTitle'),
+                remainDetail: document.getElementById('remainDetail'),
+
+                overQuotaBox: document.getElementById('overQuotaBox'),
+                overQuotaIconWrap: document.getElementById('overQuotaIconWrap'),
+                overQuotaIcon: document.getElementById('overQuotaIcon'),
+                overQuotaTitle: document.getElementById('overQuotaTitle'),
+                overQuotaDetail: document.getElementById('overQuotaDetail'),
+                streakStatusText: document.getElementById('streakStatusText'),
+                autoOverPct: document.getElementById('autoOverPct'),
+                autoOverBonus: document.getElementById('autoOverBonus'),
+                overQuotaEstBonus: document.getElementById('overQuotaEstBonus'),
+
+                summaryCaseCount: document.getElementById('summaryCaseCount'),
+                sumSignRec: document.getElementById('sumSignRec'),
+                sumAdjRec: document.getElementById('sumAdjRec'),
+                sumCloseRec: document.getElementById('sumCloseRec'),
+                sumTotalRec: document.getElementById('sumTotalRec'),
+                sumAttPct: document.getElementById('sumAttPct'),
+                sumAttBonus: document.getElementById('sumAttBonus'),
+                sumPerfPct: document.getElementById('sumPerfPct'),
+                sumPerfBonus: document.getElementById('sumPerfBonus'),
+
+                btnLoadExample: document.getElementById('btnLoadExample'),
+                btnReset: document.getElementById('btnReset'),
+                btnGoogleAuth: document.getElementById('btnGoogleAuth'),
+                googleAuthIcon: document.getElementById('googleAuthIcon'),
+                googleAuthText: document.getElementById('googleAuthText'),
+
+                btnExportExcel: document.getElementById('btnExportExcel'),
+                userIdText: document.getElementById('userIdText'),
+                historyTbody: document.getElementById('historyTbody'),
+
+                toast: document.getElementById('toast')
+            };
+
+            const fmtMoney = (n) => '$' + Math.round(Number(n) || 0).toLocaleString('zh-TW');
+            const toUntaxed = (taxed) => {
+                const v = parseFloat(taxed);
+                if (isNaN(v)) return 0;
+                return Math.round(v / TAX_RATE);
+            };
+            const escapeHtml = (str) => String(str || '').replace(/[&<>"']/g, s => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[s]));
+
+            let toastTimer = null;
+            function showToast(msg) {
+                el.toast.textContent = msg;
+                el.toast.classList.remove('opacity-0', 'translate-y-3', 'pointer-events-none');
+                clearTimeout(toastTimer);
+                toastTimer = setTimeout(() => {
+                    el.toast.classList.add('opacity-0', 'translate-y-3', 'pointer-events-none');
+                }, 2800);
+            }
+
+            const createSimpleRow = (code = '', amount = '') => ({ id: nextUid(), code, amount });
+            const createAdjGroup = (code = '', amounts = ['']) => ({
+                id: nextUid(),
+                code,
+                amounts: amounts.map(v => ({ id: nextUid(), value: v }))
+            });
+
+            // 渲染簽約 / 結案表格
+            function renderSimpleTable(tbody, rows, type) {
+                tbody.innerHTML = rows.map(row => {
+                    const untaxed = toUntaxed(row.amount);
+                    return `
+                        <tr class="group" data-row-id="${row.id}">
+                            <td class="py-2 pr-2">
+                                <input type="text" data-field="code" data-type="${type}" data-id="${row.id}"
+                                    value="${escapeHtml(row.code)}" placeholder="例 : D123"
+                                    class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs outline-none focus:ring-2 focus:ring-indigo-400">
+                            </td>
+                            <td class="py-2 pr-2">
+                                <input type="number" step="1" data-field="amount" data-type="${type}" data-id="${row.id}"
+                                    value="${escapeHtml(row.amount)}" placeholder="含稅金額"
+                                    class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums outline-none focus:ring-2 focus:ring-indigo-400">
+                            </td>
+                            <td class="py-2 pr-2 text-right text-xs font-semibold text-slate-700 tabular-nums" data-untaxed="${type}-${row.id}">
+                                ${row.amount !== '' ? fmtMoney(untaxed) : '$0'}
+                            </td>
+                            <td class="py-2 text-center">
+                                <button type="button" data-action="remove-simple" data-type="${type}" data-id="${row.id}"
+                                    class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer" title="刪除">
+                                    <i class="fa-solid fa-trash-can text-xs"></i>
+                                </button>
+                            </td>
+                        </tr>`;
+                }).join('');
+            }
+
+            // 渲染追加減群組（同案可多筆金額、無歸屬下拉選單）
+            function renderAdjGroups() {
+                el.adjGroupsContainer.innerHTML = adjGroups.map(group => {
+                    const groupUntaxed = group.amounts.reduce((s, a) => s + toUntaxed(a.value), 0);
+                    return `
+                        <div class="rounded-xl border border-amber-200/80 bg-amber-50/30 p-3 space-y-2.5" data-group-id="${group.id}">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <div class="flex items-center gap-2 flex-1 min-w-[180px]">
+                                    <span class="text-[11px] font-semibold text-slate-500 shrink-0">案件編號</span>
+                                    <input type="text" data-adj-field="code" data-gid="${group.id}"
+                                        value="${escapeHtml(group.code)}" placeholder="例 : D123"
+                                        class="w-36 px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-xs outline-none focus:ring-2 focus:ring-amber-400">
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <span class="text-[11px] font-semibold text-amber-700 tabular-nums">本案未稅：<span data-adj-subtotal="${group.id}">${fmtMoney(groupUntaxed)}</span></span>
+                                    <button type="button" data-action="remove-adj-group" data-gid="${group.id}"
+                                        class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer" title="刪除整案">
+                                        <i class="fa-solid fa-trash-can text-xs"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="space-y-1.5 pl-2 border-l-2 border-amber-200">
+                                ${group.amounts.map((amt, idx) => `
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-[11px] text-slate-400 w-10 shrink-0">第${idx + 1}筆</span>
+                                        <input type="number" step="1" data-adj-field="amount" data-gid="${group.id}" data-aid="${amt.id}"
+                                            value="${escapeHtml(amt.value)}" placeholder="含稅金額（追減請加負號）"
+                                            class="flex-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-xs text-right tabular-nums outline-none focus:ring-2 focus:ring-amber-400">
+                                        <span class="text-xs font-medium text-slate-600 tabular-nums w-24 text-right" data-adj-untaxed="${amt.id}">
+                                            ${amt.value !== '' ? fmtMoney(toUntaxed(amt.value)) : '$0'}
+                                        </span>
+                                        <button type="button" data-action="remove-adj-amt" data-gid="${group.id}" data-aid="${amt.id}"
+                                            class="w-6 h-6 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer" title="刪除此筆金額">
+                                            <i class="fa-solid fa-xmark text-xs"></i>
+                                        </button>
+                                    </div>`).join('')}
+                                <button type="button" data-action="add-adj-amt" data-gid="${group.id}"
+                                    class="text-[11px] font-semibold text-amber-700 hover:text-amber-800 px-2 py-1 rounded-lg hover:bg-amber-100/60 transition cursor-pointer inline-flex items-center gap-1">
+                                    <i class="fa-solid fa-plus text-[10px]"></i> 新增一筆金額
+                                </button>
+                            </div>
+                        </div>`;
+                }).join('');
+            }
+
+            // 核心計算函式
+            function calculate() {
+                const role = el.empRole.value;
+                const ratio = role === '設計師' ? 0.65 : 0.35;
+                const level = el.empLevel.value;
+                const targets = LEVEL_TARGETS[level] || LEVEL_TARGETS.B;
+                const baseSalary = Math.max(0, parseFloat(el.empBaseSalary.value) || 0);
+                const maxBonus = Math.max(0, parseFloat(el.empMaxBonus.value) || 0);
+                const missed = Math.max(0, parseInt(el.missedPunch.value, 10) || 0);
+
+                // 出勤%：忘刷超過 5 次（6 次以上）扣 5%
+                const attPct = missed > 5 ? 20 : 25;
+                const attBonus = maxBonus * (attPct / 100);
+
+                // 未稅小計
+                const signMainUntaxed = signRows.reduce((s, r) => s + toUntaxed(r.amount), 0);
+                const totalAdjUntaxed = adjGroups.reduce((s, g) => s + g.amounts.reduce((gs, a) => gs + toUntaxed(a.value), 0), 0);
+                const closeMainUntaxed = closeRows.reduce((s, r) => s + toUntaxed(r.amount), 0);
+
+                // 認列業績
+                const signRec = signMainUntaxed * ratio;
+                const adjRec = totalAdjUntaxed * ratio;
+                const closeRec = closeMainUntaxed * ratio;
+                const totalRec = signRec + adjRec + closeRec;
+
+                // 達成率：若本月三項金額總額為負，則 75% 業績獎金為 0，不影響 25% 出勤獎金
+                const effectiveTotalRec = Math.max(0, totalRec);
+                const uncappedPerfPct = (effectiveTotalRec / targets.total) * 75;
+                const perfPct = Math.min(75, uncappedPerfPct);
+                const perfBonus = maxBonus * (perfPct / 100);
+                const isCapped = effectiveTotalRec >= targets.total;
+
+                // 獎金總%（實際達標%數）與「超過 80% 領 100%」規則
+                const actualTotalPct = attPct + perfPct;
+                const uncappedTotalPct = attPct + uncappedPerfPct;
+                const qualifyFullBonus = actualTotalPct > 80;
+                const payPct = qualifyFullBonus ? 100 : actualTotalPct;
+                const finalBonus = Math.round(maxBonus * (payPct / 100));
+                const grandTotal = baseSalary + finalBonus;
+
+                // 超額獎金資格檢核：簽約是否達標看「追加減＋簽約」加總
+                const signWithAdjRec = signRec + adjRec;
+                const signReached = signWithAdjRec >= targets.sign;
+                const closeReached = closeRec >= targets.close;
+                const isOverQuota = uncappedTotalPct > 100 && signReached && closeReached;
+                const overAmount = Math.max(0, totalRec - targets.total);
+                const estMonthOverBonus = Math.round(overAmount * (OVER_QUOTA_RATE / 100));
+
+                // 暫存最新計算結果供儲存與 Excel 匯出
+                latestCalc = {
+                    month: el.calcMonth.value || '',
+                    empName: el.empName.value.trim(),
+                    empRole: role,
+                    empLevel: level,
+                    baseSalary,
+                    maxBonus,
+                    missedPunch: missed,
+                    attPct,
+                    signRec: Math.round(signRec),
+                    adjRec: Math.round(adjRec),
+                    closeRec: Math.round(closeRec),
+                    totalRec: Math.round(totalRec),
+                    actualTotalPct: Number(actualTotalPct.toFixed(2)),
+                    uncappedTotalPct: Number(uncappedTotalPct.toFixed(2)),
+                    finalBonus,
+                    grandTotal,
+                    isOverQuota,
+                    overAmount: Math.round(overAmount),
+                    estOverBonus: estMonthOverBonus,
+                    signRows: JSON.parse(JSON.stringify(signRows)),
+                    adjGroups: JSON.parse(JSON.stringify(adjGroups)),
+                    closeRows: JSON.parse(JSON.stringify(closeRows)),
+                    updatedAt: Date.now()
+                };
+
+                // 更新介面標籤
+                el.targetHintBadge.textContent = `總目標（未稅）：${targets.total.toLocaleString('zh-TW')}（簽約 ${targets.sign.toLocaleString('zh-TW')}＋結案 ${targets.close.toLocaleString('zh-TW')}）`;
+                el.attBadge.textContent = `出勤%：${attPct}%`;
+                el.attBadge.className = missed > 5
+                    ? 'text-xs font-semibold px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 border border-rose-200 tabular-nums'
+                    : 'text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 tabular-nums';
+
+                el.signSubtotalUntaxed.textContent = fmtMoney(signMainUntaxed);
+                el.adjSubtotalUntaxed.textContent = fmtMoney(totalAdjUntaxed);
+                el.closeSubtotalUntaxed.textContent = fmtMoney(closeMainUntaxed);
+
+                document.querySelectorAll('.roleRatioText').forEach(node => {
+                    node.textContent = `${Math.round(ratio * 100)}%`;
+                });
+
+                // 主儀表板
+                el.displayFinalBonus.textContent = fmtMoney(finalBonus);
+                el.displayActualTotalPct.textContent = `${actualTotalPct.toFixed(2)}%`;
+                el.displayBaseSalary.textContent = fmtMoney(baseSalary);
+                el.displayGrandTotal.textContent = fmtMoney(grandTotal);
+
+                el.fullBonusBadge.classList.toggle('hidden', !qualifyFullBonus);
+                el.capBadge.classList.toggle('hidden', !isCapped);
+
+                // 進度條
+                el.barPctLabel.textContent = `${actualTotalPct.toFixed(2)}% / 100%`;
+                el.barAtt.style.width = `${attPct}%`;
+                el.barPerf.style.width = `${perfPct}%`;
+                el.barAttText.textContent = `${attPct}%`;
+                el.barPerfText.textContent = `${perfPct.toFixed(2)}%`;
+
+                // 剩餘可認列空間提示
+                const remainRec = targets.total - totalRec;
+                if (remainRec > 0) {
+                    const estTaxedCase = Math.round((remainRec / ratio) * TAX_RATE);
+                    el.remainBox.className = 'rounded-2xl border p-4 bg-emerald-50 border-emerald-200 text-emerald-900 transition-colors';
+                    el.remainIconWrap.className = 'w-9 h-9 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5';
+                    el.remainIcon.className = 'fa-solid fa-gauge-high';
+                    el.remainTitle.textContent = `距離 ${targets.total.toLocaleString('zh-TW')} 上限剩餘空間`;
+                    el.remainDetail.innerHTML = `尚可認列 <strong>${fmtMoney(remainRec)}</strong>（換算約可再分配 <strong>${fmtMoney(estTaxedCase)}</strong> 含稅案件）。`;
+                } else {
+                    const exceedRec = totalRec - targets.total;
+                    el.remainBox.className = 'rounded-2xl border p-4 bg-amber-50 border-amber-200 text-amber-900 transition-colors';
+                    el.remainIconWrap.className = 'w-9 h-9 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0 mt-0.5';
+                    el.remainIcon.className = 'fa-solid fa-triangle-exclamation';
+                    el.remainTitle.textContent = '已達本月業績認列上限';
+                    el.remainDetail.innerHTML = `目前認列總額已超出上限 <strong>${fmtMoney(exceedRec)}</strong>（若同時符合簽約含追加減與結案皆達標，可納入超額獎金檢核）。`;
+                }
+
+                // 超額獎金提示框
+                const overPct = Math.max(0, uncappedTotalPct - 100);
+                el.autoOverPct.textContent = `+${overPct.toFixed(2)}%`;
+                el.autoOverBonus.textContent = `${fmtMoney(overAmount)} × 2% = ${fmtMoney(estMonthOverBonus)}`;
+
+                if (isOverQuota) {
+                    el.overQuotaBox.className = 'rounded-2xl border p-4 transition-colors bg-purple-50 border-purple-300 text-purple-950';
+                    el.overQuotaIconWrap.className = 'w-9 h-9 rounded-xl bg-purple-200 text-purple-700 flex items-center justify-center shrink-0 mt-0.5';
+                    el.overQuotaIcon.className = 'fa-solid fa-trophy';
+                    el.overQuotaTitle.textContent = '🎉 本月符合超額獎金資格！';
+                    el.overQuotaDetail.innerHTML = `實際總達標率 <strong>${uncappedTotalPct.toFixed(2)}%</strong>（超出達標 <strong>+${overPct.toFixed(2)}%</strong>），超出總目標 <strong>${fmtMoney(overAmount)}</strong>，且簽約含追加減（${fmtMoney(signWithAdjRec)}）與結案（${fmtMoney(closeRec)}）皆已達標 ${fmtMoney(targets.sign)}！`;
+                } else {
+                    const missing = [];
+                    if (uncappedTotalPct <= 100) missing.push(`總%須 > 100%（目前 ${uncappedTotalPct.toFixed(1)}%）`);
+                    if (!signReached) missing.push(`簽約＋追加減差 ${fmtMoney(targets.sign - signWithAdjRec)}`);
+                    if (!closeReached) missing.push(`結案差 ${fmtMoney(targets.close - closeRec)}`);
+                    el.overQuotaBox.className = 'rounded-2xl border p-4 transition-colors bg-slate-50 border-slate-200 text-slate-700';
+                    el.overQuotaIconWrap.className = 'w-9 h-9 rounded-xl bg-slate-200 text-slate-500 flex items-center justify-center shrink-0 mt-0.5';
+                    el.overQuotaIcon.className = 'fa-solid fa-award';
+                    el.overQuotaTitle.textContent = '超額獎金資格檢核（尚未達成）';
+                    el.overQuotaDetail.innerHTML = `尚缺條件：${missing.join('、')}。連續三個月符合即可領取超額獎金。`;
+                }
+
+                // 連續超額月數與試算
+                updateStreakUI();
+
+                // 細項摘要
+                const totalCases = signRows.filter(r => r.code || r.amount).length
+                    + adjGroups.filter(g => g.code || g.amounts.some(a => a.value)).length
+                    + closeRows.filter(r => r.code || r.amount).length;
+                el.summaryCaseCount.textContent = `共 ${totalCases} 筆案件`;
+                el.sumSignRec.textContent = fmtMoney(signRec);
+                el.sumAdjRec.textContent = fmtMoney(adjRec);
+                el.sumCloseRec.textContent = fmtMoney(closeRec);
+                el.sumTotalRec.textContent = fmtMoney(totalRec);
+                el.sumAttPct.textContent = `${attPct}%`;
+                el.sumAttBonus.textContent = fmtMoney(attBonus);
+                el.sumPerfPct.textContent = `${perfPct.toFixed(2)}%`;
+                el.sumPerfBonus.textContent = fmtMoney(perfBonus);
+            }
+
+            // 檢查兩個 YYYY-MM 是否相鄰連續
+            function isPrevMonth(prevStr, currStr) {
+                if (!prevStr || !currStr) return false;
+                const [py, pm] = prevStr.split('-').map(Number);
+                const [cy, cm] = currStr.split('-').map(Number);
+                return (cy * 12 + cm) - (py * 12 + pm) === 1;
+            }
+
+            // 更新連續三個月超額進度與金額試算
+            function updateStreakUI() {
+                const sorted = [...savedRecords].sort((a, b) => a.month.localeCompare(b.month));
+                let currentStreak = [];
+
+                for (const rec of sorted) {
+                    if (rec.isOverQuota) {
+                        if (currentStreak.length === 0 || isPrevMonth(currentStreak[currentStreak.length - 1].month, rec.month)) {
+                            currentStreak.push(rec);
+                        } else {
+                            currentStreak = [rec];
+                        }
+                    } else {
+                        currentStreak = [];
+                    }
+                }
+
+                const streakLen = currentStreak.length;
+                if (streakLen >= 3) {
+                    const last3 = currentStreak.slice(-3);
+                    const totalOverAmount = last3.reduce((s, r) => s + (r.overAmount || 0), 0);
+                    const estBonus = Math.round(totalOverAmount * (OVER_QUOTA_RATE / 100));
+                    el.streakStatusText.innerHTML = `<span class="text-purple-700">🎊 恭喜！已連續 <strong>${streakLen}</strong> 個月符合超額資格（${last3[0].month} ～ ${last3[2].month}），可領取超額獎金！</span>`;
+                    el.overQuotaEstBonus.classList.remove('hidden');
+                    el.overQuotaEstBonus.innerHTML = `近 3 個月累計超額業績：${fmtMoney(totalOverAmount)} × ${OVER_QUOTA_RATE}% ＝ <span class="text-purple-700 text-sm">${fmtMoney(estBonus)}</span>`;
+                } else {
+                    const remainMonths = 3 - streakLen;
+                    el.streakStatusText.textContent = streakLen > 0
+                        ? `連續超額進度：目前連續 ${streakLen} 個月達標，距離領取超額獎金還差 ${remainMonths} 個月！`
+                        : `連續超額進度：目前連續 0 個月達標，距離領取超額獎金還差 3 個月。`;
+                    if (latestCalc && latestCalc.isOverQuota) {
+                        const estThisMonth = Math.round(latestCalc.overAmount * (OVER_QUOTA_RATE / 100));
+                        el.overQuotaEstBonus.classList.remove('hidden');
+                        el.overQuotaEstBonus.textContent = `本月單月超額業績試算（${OVER_QUOTA_RATE}%）：${fmtMoney(estThisMonth)}`;
+                    } else {
+                        el.overQuotaEstBonus.classList.add('hidden');
+                    }
+                }
+            }
+
+            // 匯出 Excel (.xlsx) 功能（使用 SheetJS）
+            function exportToExcel() {
+                if (typeof XLSX === 'undefined') {
+                    showToast('Excel 匯出元件載入中或失敗，請確認網路連線後再試。');
+                    return;
+                }
+
+                // 若有已儲存的歷史紀錄，匯出所有歷史紀錄；否則匯出目前試算當月明細
+                const hasHistory = savedRecords.length > 0;
+                const rowsSource = hasHistory
+                    ? [...savedRecords].sort((a, b) => b.month.localeCompare(a.month))
+                    : (latestCalc ? [latestCalc] : []);
+
+                if (rowsSource.length === 0) {
+                    showToast('目前尚無資料可供匯出。');
+                    return;
+                }
+
+                const excelData = rowsSource.map(r => {
+                    const overAmt = Number(r.overAmount) || 0;
+                    const estOver = typeof r.estOverBonus === 'number'
+                        ? r.estOverBonus
+                        : Math.round(overAmt * (OVER_QUOTA_RATE / 100));
+                    return {
+                        '月份': r.month || '',
+                        '姓名': r.empName || '',
+                        '職等': r.empLevel || '',
+                        '職位': r.empRole || '',
+                        '底薪': Number(r.baseSalary) || 0,
+                        '業績獎金上限': Number(r.maxBonus) || 0,
+                        '忘刷次數': Number(r.missedPunch) || 0,
+                        '簽約認列': Number(r.signRec) || 0,
+                        '追加減認列': Number(r.adjRec) || 0,
+                        '結案認列': Number(r.closeRec) || 0,
+                        '總認列業績': Number(r.totalRec) || 0,
+                        '實際達標%': Number(r.actualTotalPct || 0),
+                        '實領獎金': Number(r.finalBonus) || 0,
+                        '預計總實領': Number(r.grandTotal) || 0,
+                        '是否符合超額資格': r.isOverQuota ? '是' : '否',
+                        '超出目標金額': overAmt,
+                        '預估超額獎金(2%)': estOver
+                    };
+                });
+
+                const ws = XLSX.utils.json_to_sheet(excelData);
+                // 設定適當欄寬方便在 Excel 中檢視
+                ws['!cols'] = [
+                    { wch: 10 }, { wch: 12 }, { wch: 8 }, { wch: 10 },
+                    { wch: 10 }, { wch: 14 }, { wch: 10 }, { wch: 12 },
+                    { wch: 12 }, { wch: 12 }, { wch: 14 }, { wch: 12 },
+                    { wch: 12 }, { wch: 14 }, { wch: 16 }, { wch: 14 },
+                    { wch: 18 }
+                ];
+
+                const wb = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(wb, ws, hasHistory ? '歷史月份紀錄' : '當月試算明細');
+
+                const today = new Date();
+                const dateStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+                const fileName = `自己的獎金自己救_歷史紀錄_${dateStr}.xlsx`;
+                XLSX.writeFile(wb, fileName);
+
+                if (hasHistory) {
+                    showToast(`已匯出 ${rowsSource.length} 筆歷史紀錄為 Excel (.xlsx)！`);
+                } else {
+                    showToast('目前尚無歷史紀錄，已為您匯出當月試算明細表 (.xlsx)！');
+                }
+            }
+
+            el.btnExportExcel.addEventListener('click', exportToExcel);
+
+            // 渲染歷史月份紀錄表格
+            function renderHistoryTable() {
+                if (!currentUser) {
+                    el.historyTbody.innerHTML = `<tr><td colspan="9" class="py-6 text-center text-xs text-slate-400">目前為免登入模式。您可直接試算並點擊「匯出 Excel (.xlsx)」，或登入 Google 帳號以雲端保存與檢視歷史紀錄。</td></tr>`;
+                    return;
+                }
+                const sorted = [...savedRecords].sort((a, b) => b.month.localeCompare(a.month));
+                if (sorted.length === 0) {
+                    el.historyTbody.innerHTML = `<tr><td colspan="9" class="py-6 text-center text-xs text-slate-400">尚無已儲存的月份紀錄。計算完成後點擊「儲存本月紀錄」即可開始追蹤！</td></tr>`;
+                    return;
+                }
+                el.historyTbody.innerHTML = sorted.map(r => `
+                    <tr class="hover:bg-slate-50/80 transition">
+                        <td class="py-2.5 pl-2 font-semibold text-slate-800 tabular-nums">${escapeHtml(r.month)}</td>
+                        <td class="py-2.5 text-xs text-slate-600">${escapeHtml(r.empName || '未填')} / ${escapeHtml(r.empRole)} / 職等${escapeHtml(r.empLevel)}</td>
+                        <td class="py-2.5 text-right tabular-nums text-slate-700">${fmtMoney(r.signRec)}</td>
+                        <td class="py-2.5 text-right tabular-nums text-slate-700">${fmtMoney(r.closeRec)}</td>
+                        <td class="py-2.5 text-right tabular-nums font-semibold text-slate-900">${fmtMoney(r.totalRec)}</td>
+                        <td class="py-2.5 text-right tabular-nums font-medium text-indigo-600">${Number(r.actualTotalPct || 0).toFixed(2)}%</td>
+                        <td class="py-2.5 text-right tabular-nums font-bold text-emerald-700">${fmtMoney(r.finalBonus)}</td>
+                        <td class="py-2.5 text-center">
+                            ${r.isOverQuota
+                                ? '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-purple-100 text-purple-700"><i class="fa-solid fa-trophy mr-1"></i>達標</span>'
+                                : '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-500">未達</span>'}
+                        </td>
+                        <td class="py-2.5 text-center space-x-1">
+                            <button type="button" data-hist-action="load" data-month="${escapeHtml(r.month)}"
+                                class="px-2 py-1 rounded-lg text-xs font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition cursor-pointer">載入</button>
+                            <button type="button" data-hist-action="delete" data-month="${escapeHtml(r.month)}"
+                                class="px-2 py-1 rounded-lg text-xs font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 transition cursor-pointer">刪除</button>
+                        </td>
+                    </tr>`).join('');
+            }
+
+            // 歷史紀錄事件
+            el.historyTbody.addEventListener('click', async (e) => {
+                const btn = e.target.closest('button[data-hist-action]');
+                if (!btn) return;
+                const month = btn.dataset.month;
+                if (btn.dataset.histAction === 'load') {
+                    const rec = savedRecords.find(r => r.month === month);
+                    if (!rec) return;
+                    el.calcMonth.value = rec.month || '';
+                    el.empName.value = rec.empName || '';
+                    el.empRole.value = rec.empRole || '業務';
+                    el.empLevel.value = rec.empLevel || 'B';
+                    el.empBaseSalary.value = rec.baseSalary || '';
+                    el.empMaxBonus.value = rec.maxBonus || '';
+                    el.missedPunch.value = rec.missedPunch ?? 0;
+                    signRows = Array.isArray(rec.signRows) ? JSON.parse(JSON.stringify(rec.signRows)) : [createSimpleRow('', '')];
+                    adjGroups = Array.isArray(rec.adjGroups) ? JSON.parse(JSON.stringify(rec.adjGroups)) : [createAdjGroup('', [''])];
+                    closeRows = Array.isArray(rec.closeRows) ? JSON.parse(JSON.stringify(rec.closeRows)) : [createSimpleRow('', '')];
+                    renderSimpleTable(el.tbodySign, signRows, 'sign');
+                    renderAdjGroups();
+                    renderSimpleTable(el.tbodyClose, closeRows, 'close');
+                    calculate();
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    showToast(`已載入 ${month} 的紀錄`);
+                } else if (btn.dataset.histAction === 'delete') {
+                    if (!currentUser || !db) return;
+                    try {
+                        await deleteDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'monthly_bonuses', month));
+                        showToast(`已刪除 ${month} 的紀錄`);
+                    } catch (err) {
+                        console.error('刪除失敗:', err);
+                        showToast('刪除失敗，請稍後再試');
+                    }
+                }
+            });
+
+            // 儲存本月紀錄
+            el.btnSaveMonth.addEventListener('click', async () => {
+                if (!currentUser || !db) {
+                    showToast('請先點擊右上角「Google 登入」，即可將本月紀錄儲存至您的專屬雲端空間！');
+                    return;
+                }
+                if (!latestCalc || !latestCalc.month) {
+                    showToast('請先選擇計算月份');
+                    return;
+                }
+                el.btnSaveMonth.disabled = true;
+                el.btnSaveMonthText.textContent = '儲存中...';
+                try {
+                    await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'monthly_bonuses', latestCalc.month), latestCalc);
+                    showToast(`已儲存 ${latestCalc.month} 的個人紀錄！`);
+                } catch (err) {
+                    console.error('儲存失敗:', err);
+                    showToast('儲存失敗，請稍後再試');
+                } finally {
+                    el.btnSaveMonth.disabled = false;
+                    el.btnSaveMonthText.textContent = currentUser ? '儲存本月紀錄' : '儲存本月紀錄（可登入 Google 同步）';
+                }
+            });
+
+            // 簽約 / 結案表格輸入與刪除事件委派
+            function bindSimpleTableEvents(tbody, rowsRefGetter, type) {
+                tbody.addEventListener('input', (e) => {
+                    const input = e.target;
+                    const id = Number(input.dataset.id);
+                    const field = input.dataset.field;
+                    const row = rowsRefGetter().find(r => r.id === id);
+                    if (!row) return;
+                    row[field] = input.value;
+                    if (field === 'amount') {
+                        const cell = tbody.querySelector(`[data-untaxed="${type}-${id}"]`);
+                        if (cell) cell.textContent = input.value !== '' ? fmtMoney(toUntaxed(input.value)) : '$0';
+                    }
+                    calculate();
+                });
+                tbody.addEventListener('click', (e) => {
+                    const btn = e.target.closest('button[data-action="remove-simple"]');
+                    if (!btn) return;
+                    const id = Number(btn.dataset.id);
+                    const rows = rowsRefGetter();
+                    if (rows.length <= 1) {
+                        rows[0].code = '';
+                        rows[0].amount = '';
+                    } else {
+                        const idx = rows.findIndex(r => r.id === id);
+                        if (idx !== -1) rows.splice(idx, 1);
+                    }
+                    renderSimpleTable(tbody, rows, type);
+                    calculate();
+                });
+            }
+
+            bindSimpleTableEvents(el.tbodySign, () => signRows, 'sign');
+            bindSimpleTableEvents(el.tbodyClose, () => closeRows, 'close');
+
+            // 追加減群組事件委派
+            el.adjGroupsContainer.addEventListener('input', (e) => {
+                const input = e.target;
+                const gid = Number(input.dataset.gid);
+                const group = adjGroups.find(g => g.id === gid);
+                if (!group) return;
+                if (input.dataset.adjField === 'code') {
+                    group.code = input.value;
+                } else if (input.dataset.adjField === 'amount') {
+                    const aid = Number(input.dataset.aid);
+                    const amt = group.amounts.find(a => a.id === aid);
+                    if (!amt) return;
+                    amt.value = input.value;
+                    const cell = el.adjGroupsContainer.querySelector(`[data-adj-untaxed="${aid}"]`);
+                    if (cell) cell.textContent = input.value !== '' ? fmtMoney(toUntaxed(input.value)) : '$0';
+                    const sub = el.adjGroupsContainer.querySelector(`[data-adj-subtotal="${gid}"]`);
+                    if (sub) sub.textContent = fmtMoney(group.amounts.reduce((s, a) => s + toUntaxed(a.value), 0));
+                }
+                calculate();
+            });
+
+            el.adjGroupsContainer.addEventListener('click', (e) => {
+                const btn = e.target.closest('button[data-action]');
+                if (!btn) return;
+                const gid = Number(btn.dataset.gid);
+                const group = adjGroups.find(g => g.id === gid);
+                if (btn.dataset.action === 'remove-adj-group') {
+                    if (adjGroups.length <= 1) {
+                        adjGroups[0] = createAdjGroup('', ['']);
+                    } else {
+                        adjGroups = adjGroups.filter(g => g.id !== gid);
+                    }
+                    renderAdjGroups();
+                    calculate();
+                } else if (btn.dataset.action === 'add-adj-amt' && group) {
+                    group.amounts.push({ id: nextUid(), value: '' });
+                    renderAdjGroups();
+                    calculate();
+                } else if (btn.dataset.action === 'remove-adj-amt' && group) {
+                    const aid = Number(btn.dataset.aid);
+                    if (group.amounts.length <= 1) {
+                        group.amounts[0].value = '';
+                    } else {
+                        group.amounts = group.amounts.filter(a => a.id !== aid);
+                    }
+                    renderAdjGroups();
+                    calculate();
+                }
+            });
+
+            // 新增列按鈕
+            el.btnAddSign.addEventListener('click', () => {
+                signRows.push(createSimpleRow('', ''));
+                renderSimpleTable(el.tbodySign, signRows, 'sign');
+            });
+            el.btnAddClose.addEventListener('click', () => {
+                closeRows.push(createSimpleRow('', ''));
+                renderSimpleTable(el.tbodyClose, closeRows, 'close');
+            });
+            el.btnAddAdjGroup.addEventListener('click', () => {
+                adjGroups.push(createAdjGroup('', ['']));
+                renderAdjGroups();
+            });
+
+            // 帶入範例資料
+            el.btnLoadExample.addEventListener('click', () => {
+                el.empName.value = '江俊傑';
+                el.empRole.value = '業務';
+                el.empLevel.value = 'B';
+                el.empBaseSalary.value = '45000';
+                el.empMaxBonus.value = '10000';
+                el.missedPunch.value = '0';
+                signRows = [
+                    createSimpleRow('D101', '1850000'),
+                    createSimpleRow('D205', '700000')
+                ];
+                adjGroups = [
+                    createAdjGroup('D318', ['105000', '-21000'])
+                ];
+                closeRows = [
+                    createSimpleRow('D402', '1550000'),
+                    createSimpleRow('D519', '950000')
+                ];
+                renderSimpleTable(el.tbodySign, signRows, 'sign');
+                renderAdjGroups();
+                renderSimpleTable(el.tbodyClose, closeRows, 'close');
+                calculate();
+                showToast('已帶入範例資料');
+            });
+
+            // 清空重填
+            el.btnReset.addEventListener('click', () => {
+                el.empName.value = '';
+                el.empRole.value = '業務';
+                el.empLevel.value = 'B';
+                el.empBaseSalary.value = '';
+                el.empMaxBonus.value = '';
+                el.missedPunch.value = '0';
+                signRows = [createSimpleRow('', '')];
+                adjGroups = [createAdjGroup('', [''])];
+                closeRows = [createSimpleRow('', '')];
+                renderSimpleTable(el.tbodySign, signRows, 'sign');
+                renderAdjGroups();
+                renderSimpleTable(el.tbodyClose, closeRows, 'close');
+                calculate();
+                showToast('已清空所有欄位');
+            });
+
+            [el.calcMonth, el.empName, el.empRole, el.empLevel, el.empBaseSalary, el.empMaxBonus, el.missedPunch].forEach(input => {
+                input.addEventListener('input', calculate);
+                input.addEventListener('change', calculate);
+            });
+
+            // Google 登入 / 登出按鈕事件
+            el.btnGoogleAuth.addEventListener('click', async () => {
+                if (!auth) {
+                    showToast('目前環境未設定雲端驗證，仍可完整試算與匯出 Excel (.xlsx)。');
+                    return;
+                }
+                if (currentUser) {
+                    try {
+                        await signOut(auth);
+                        showToast('已登出 Google 帳號');
+                    } catch (err) {
+                        console.error('登出失敗:', err);
+                        showToast('登出失敗，請稍後再試');
+                    }
+                } else {
+                    try {
+                        const provider = new GoogleAuthProvider();
+                        await signInWithPopup(auth, provider);
+                        showToast('Google 帳號登入成功！已載入您的專屬紀錄。');
+                    } catch (err) {
+                        console.error('登入失敗:', err);
+                        showToast('無法開啟 Google 登入視窗（請確認瀏覽器未封鎖彈窗，或於正式網域使用）。');
+                    }
+                }
+            });
+
+            // 更新登入狀態 UI
+            function updateAuthUI(user) {
+                currentUser = user;
+                if (unsubscribeSnapshot) {
+                    unsubscribeSnapshot();
+                    unsubscribeSnapshot = null;
+                }
+
+                if (user) {
+                    el.googleAuthIcon.className = 'fa-solid fa-right-from-bracket text-slate-500';
+                    el.googleAuthText.textContent = '登出';
+                    el.userIdText.textContent = user.email ? `${user.email}` : `UID：${user.uid}`;
+                    el.btnSaveMonthText.textContent = '儲存本月紀錄';
+
+                    const colRef = collection(db, 'artifacts', appId, 'users', user.uid, 'monthly_bonuses');
+                    unsubscribeSnapshot = onSnapshot(colRef, (snapshot) => {
+                        savedRecords = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+                        renderHistoryTable();
+                        updateStreakUI();
+                    }, (err) => {
+                        console.error('讀取紀錄失敗:', err);
+                        el.historyTbody.innerHTML = `<tr><td colspan="9" class="py-6 text-center text-xs text-rose-500">無法讀取紀錄，請確認權限設定或重新整理頁面。</td></tr>`;
+                    });
+                } else {
+                    savedRecords = [];
+                    el.googleAuthIcon.className = 'fa-brands fa-google text-rose-500';
+                    el.googleAuthText.textContent = 'Google 登入';
+                    el.userIdText.textContent = '未登入（免登入模式）';
+                    el.btnSaveMonthText.textContent = '儲存本月紀錄（可登入 Google 同步）';
+                    renderHistoryTable();
+                    updateStreakUI();
+                }
+            }
+
+            // 初始化 Firebase（若環境提供設定）
+            function initFirebase() {
+                try {
+                    if (typeof __firebase_config === 'undefined' || !__firebase_config) {
+                        renderHistoryTable();
+                        return;
+                    }
+                    const firebaseConfig = JSON.parse(__firebase_config);
+                    const app = initializeApp(firebaseConfig);
+                    db = getFirestore(app);
+                    auth = getAuth(app);
+                    onAuthStateChanged(auth, (user) => {
+                        updateAuthUI(user);
+                    });
+                } catch (err) {
+                    console.error('Firebase 初始化失敗:', err);
+                    renderHistoryTable();
+                }
+            }
+
+            // 頁面初始化
+            const now = new Date();
+            el.calcMonth.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+            signRows = [createSimpleRow('', '')];
+            adjGroups = [createAdjGroup('', [''])];
+            closeRows = [createSimpleRow('', '')];
+            renderSimpleTable(el.tbodySign, signRows, 'sign');
+            renderAdjGroups();
+            renderSimpleTable(el.tbodyClose, closeRows, 'close');
+            calculate();
+            initFirebase();
+        })();
+    </script>
+</body>
+</html>
